@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ytpipe — téléchargement &amp; interpolation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0b0c0e;
+    --bg-panel: #131417;
+    --bg-inset: #0e0f12;
+    --border: #22242a;
+    --border-soft: #1a1b20;
+    --text: #e8e9ec;
+    --text-dim: #8b8d96;
+    --text-faint: #55575f;
+    --accent: #4f8dfd;
+    --accent-dim: #2c4a86;
+    --ok: #4caf7d;
+    --err: #e5605a;
+    --radius: 8px;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+
+  body{
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding: 64px 24px;
+  }
+
+  .shell{
+    width: 100%;
+    max-width: 640px;
+  }
+
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom: 32px;
+  }
+
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+
+  .brand-mark{
+    width:10px; height:10px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .brand-name{
+    font-family: var(--mono);
+    font-size: 14px;
+    letter-spacing: 0.02em;
+    color: var(--text);
+  }
+
+  .env-check{
+    display:flex;
+    gap:14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .env-dot{
+    display:inline-block;
+    width:6px; height:6px;
+    border-radius:50%;
+    background: var(--text-faint);
+    margin-right:6px;
+    vertical-align: middle;
+  }
+  .env-dot.ok{ background: var(--ok); }
+  .env-dot.bad{ background: var(--err); }
+
+  .monitor-panel{
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+
+  .monitor-row{
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .monitor-row + .monitor-row{ margin-top: 14px; }
+
+  .monitor-label{
+    display:flex;
+    justify-content:space-between;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .monitor-track{
+    height: 5px;
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    overflow:hidden;
+  }
+
+  .monitor-fill{
+    height:100%;
+    width:0%;
+    background: var(--accent);
+    transition: width .4s ease;
+  }
+
+  .monitor-fill.accent-2{ background: var(--ok); }
+
+  .panel{
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    margin-bottom: 16px;
+  }
+
+  .source-tabs{
+    display:flex;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .source-tab{
+    flex:1;
+    text-align:center;
+    padding: 10px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-inset);
+    color: var(--text-dim);
+    font-size: 12px;
+    font-weight: 600;
+    cursor:pointer;
+    transition: all .15s ease;
+  }
+
+  .source-tab:hover{ border-color: var(--text-faint); color: var(--text); }
+
+  .source-tab.active{
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .field{
+    margin-bottom: 20px;
+  }
+
+  .field:last-child{ margin-bottom: 0; }
+
+  label{
+    display:block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+  }
+
+  input[type="text"], input[type="number"]{
+    width: 100%;
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 11px 12px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    outline: none;
+    transition: border-color .15s ease;
+  }
+
+  input::placeholder{ color: var(--text-faint); }
+
+  input:focus{
+    border-color: var(--accent-dim);
+  }
+
+  .quality-grid{
+    display:grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+
+  .q-btn{
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 4px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    text-align:center;
+    cursor:pointer;
+    transition: all .12s ease;
+  }
+
+  .q-btn:hover{ border-color: var(--text-faint); color: var(--text); }
+
+  .q-btn.active{
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .toggle-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    cursor:pointer;
+  }
+
+  .toggle-row label{ margin-bottom:0; cursor:pointer; }
+
+  .switch{
+    width: 38px; height: 22px;
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    position:relative;
+    cursor:pointer;
+    flex-shrink:0;
+    transition: background .15s ease;
+  }
+
+  .switch::after{
+    content:'';
+    position:absolute;
+    top:2px; left:2px;
+    width:16px; height:16px;
+    background: var(--text-faint);
+    border-radius:50%;
+    transition: all .15s ease;
+  }
+
+  .switch.on{ background: var(--accent-dim); border-color: var(--accent); }
+  .switch.on::after{ left: 18px; background: var(--accent); }
+
+  .interp-fields{
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height .2s ease;
+  }
+
+  .interp-fields.open{
+    max-height: 400px;
+    margin-top: 20px;
+  }
+
+  .fps-grid{
+    display:grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+
+  .pipeline-order{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+
+  .po-step{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 12px;
+    transition: all .15s ease;
+  }
+
+  .po-step.po-active{
+    color: var(--accent);
+    border-color: var(--accent-dim);
+    background: rgba(79,141,253,0.08);
+  }
+
+  .po-arrow{
+    color: var(--text-faint);
+    font-size: 12px;
+  }
+
+  .path-badge{
+    display:block;
+    font-family: var(--mono);
+    font-size: 11px;
+    margin-top: 6px;
+    color: var(--text-faint);
+    word-break: break-all;
+  }
+
+  .path-badge.ok{ color: var(--ok); }
+  .path-badge.bad{ color: var(--err); }
+
+  .pipeline-note{
+    font-size: 12px;
+    color: var(--text-faint);
+    line-height: 1.5;
+    margin-top: 6px;
+  }
+
+  .run-row{
+    display:flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .run-btn{
+    flex: 1;
+    width: 100%;
+    background: var(--accent);
+    border: none;
+    border-radius: 6px;
+    padding: 13px;
+    color: #fff;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background .15s ease;
+  }
+
+  .run-btn:hover{ background: #6a9dfd; }
+  .run-btn:disabled{ background: var(--border); color: var(--text-faint); cursor: not-allowed; }
+
+  .cancel-btn{
+    display:none;
+    background: var(--bg-inset);
+    border: 1px solid var(--err);
+    border-radius: 6px;
+    padding: 13px 18px;
+    color: var(--err);
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+
+  .cancel-btn:hover{ background: rgba(229,96,90,0.1); }
+  .cancel-btn.visible{ display:block; }
+
+  .console-line.cancel{ color: #d9a441; }
+
+  .engine-tabs{
+    display:flex;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+
+  .engine-tab{
+    flex:1;
+    text-align:center;
+    padding: 8px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-inset);
+    color: var(--text-dim);
+    font-size: 11px;
+    font-weight: 600;
+    cursor:pointer;
+    transition: all .15s ease;
+  }
+
+  .engine-tab:hover{ border-color: var(--text-faint); color: var(--text); }
+
+  .engine-tab.active{
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .engine-fields{ display:none; }
+  .engine-fields.active{ display:block; }
+
+  .model-grid{
+    display:flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .model-chip{
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor:pointer;
+    transition: all .12s ease;
+  }
+
+  .model-chip:hover{ border-color: var(--text-faint); color: var(--text); }
+
+  .model-chip.active{
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .model-chip.empty{
+    color: var(--text-faint);
+    cursor: default;
+    font-style: italic;
+  }
+
+  select#anime4kModel{
+    width: 100%;
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 11px 12px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    outline: none;
+  }
+
+  .model-desc{
+    font-size: 11px;
+    color: var(--text-faint);
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
+  .link-line{
+    font-size: 11px;
+    color: var(--text-faint);
+    margin-top: 6px;
+  }
+
+  .link-line a{ color: var(--accent); text-decoration:none; }
+  .link-line a:hover{ text-decoration:underline; }
+
+  .console{
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    display:none;
+  }
+
+  .console.visible{ display:block; }
+
+  .console-line{
+    padding: 3px 0;
+    display:flex;
+    gap: 10px;
+  }
+
+  .console-line .t{ color: var(--text-faint); flex-shrink:0; }
+  .console-line.err{ color: var(--err); }
+  .console-line.ok{ color: var(--ok); }
+
+  .progress-track{
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow:hidden;
+    margin: 14px 0 4px;
+  }
+
+  .progress-fill{
+    height:100%;
+    width:0%;
+    background: var(--accent);
+    background-image: linear-gradient(135deg,
+      rgba(255,255,255,0.28) 25%, transparent 25%, transparent 50%,
+      rgba(255,255,255,0.28) 50%, rgba(255,255,255,0.28) 75%, transparent 75%, transparent);
+    background-size: 22px 22px;
+    transition: width .3s ease;
+    animation: progress-stripes 0.9s linear infinite;
+  }
+
+  @keyframes progress-stripes{
+    from{ background-position: 0 0; }
+    to{ background-position: 22px 0; }
+  }
+
+  #progressStage.stage-shine{
+    background: linear-gradient(90deg, var(--text-dim) 35%, #fff 50%, var(--text-dim) 65%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: stage-shine 1.6s linear infinite;
+  }
+
+  @keyframes stage-shine{
+    0%{ background-position: 160% 0; }
+    100%{ background-position: -60% 0; }
+  }
+
+  .done-banner{
+    display:none;
+    text-align:center;
+    color: var(--ok);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 6px 0 2px;
+  }
+
+  .done-banner.visible{ display:block; }
+
+  .progress-meta{
+    display:flex;
+    justify-content:space-between;
+    font-size:11px;
+    color: var(--text-faint);
+  }
+
+  footer{
+    text-align:center;
+    margin-top: 20px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header>
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <span class="brand-name">ytpipe</span>
+    </div>
+    <div class="env-check" id="envCheck">
+      <span><span class="env-dot" id="dotFfmpeg"></span>ffmpeg</span>
+      <span><span class="env-dot" id="dotFfprobe"></span>ffprobe</span>
+    </div>
+  </header>
+
+  <div class="monitor-panel">
+    <div class="monitor-row">
+      <div class="monitor-item">
+        <div class="monitor-label"><span>CPU</span><span id="cpuVal">—</span></div>
+        <div class="monitor-track"><div class="monitor-fill" id="cpuFill"></div></div>
+      </div>
+      <div class="monitor-item">
+        <div class="monitor-label"><span>RAM</span><span id="ramVal">—</span></div>
+        <div class="monitor-track"><div class="monitor-fill" id="ramFill"></div></div>
+      </div>
+    </div>
+    <div class="monitor-row" id="gpuRow" style="display:none">
+      <div class="monitor-item">
+        <div class="monitor-label"><span id="gpuName">GPU</span><span id="gpuVal">—</span></div>
+        <div class="monitor-track"><div class="monitor-fill accent-2" id="gpuFill"></div></div>
+      </div>
+      <div class="monitor-item">
+        <div class="monitor-label"><span>VRAM</span><span id="vramVal">—</span></div>
+        <div class="monitor-track"><div class="monitor-fill accent-2" id="vramFill"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="field">
+      <div class="source-tabs">
+        <div class="source-tab active" id="tabUrl" data-mode="url">Lien YouTube</div>
+        <div class="source-tab" id="tabLocal" data-mode="local">Vidéo déjà téléchargée</div>
+      </div>
+    </div>
+
+    <div class="field" id="urlField">
+      <label>URL de la vidéo</label>
+      <input type="text" id="url" placeholder="https://www.youtube.com/watch?v=..." />
+    </div>
+
+    <div class="field" id="localField" style="display:none">
+      <label>Chemin vers le fichier vidéo</label>
+      <input type="text" id="localFile" placeholder="C:\Users\vous\Videos\ma_video.mp4" />
+      <span class="path-badge" id="localFileBadge"></span>
+    </div>
+
+    <div class="field" id="qualityField">
+      <label>Qualité</label>
+      <div class="quality-grid" id="qualityGrid"></div>
+    </div>
+
+    <div class="field">
+      <label>Dossier de sortie</label>
+      <input type="text" id="outDir" placeholder="C:\Users\vous\Videos" />
+    </div>
+
+    <div class="pipeline-order">
+      <span class="po-step po-active" id="poDownload">1. Download</span>
+      <span class="po-arrow">→</span>
+      <span class="po-step" id="poUpscale">2. Upscale</span>
+      <span class="po-arrow">→</span>
+      <span class="po-step" id="poInterp">3. Interpolate</span>
+    </div>
+
+    <div class="field">
+      <div class="toggle-row" id="upscaleToggleRow">
+        <label style="margin-bottom:0">Upscale</label>
+        <div class="switch" id="upscaleSwitch"></div>
+      </div>
+
+      <div class="interp-fields" id="upscaleFields">
+        <div class="engine-tabs">
+          <div class="engine-tab active" id="tabRealesrgan" data-engine="realesrgan">Real-ESRGAN</div>
+          <div class="engine-tab" id="tabAnime4k" data-engine="anime4k">Anime4K</div>
+        </div>
+
+        <div class="engine-fields active" id="realesrganFields">
+          <label>Chemin vers realesrgan-ncnn-vulkan.exe</label>
+          <input type="text" id="upscalePath" placeholder="C:\tools\realesrgan-ncnn-vulkan\realesrgan-ncnn-vulkan.exe" />
+          <span class="path-badge" id="upscaleBadge"></span>
+          <p class="link-line">Pas d'exe ? <a href="https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0" target="_blank" rel="noopener">Télécharger la release (avec le dossier models/)</a></p>
+
+          <label style="margin-top:14px">Modèle</label>
+          <div class="model-grid" id="upscaleModelGrid">
+            <div class="model-chip empty">— renseigne d'abord le chemin ci-dessus —</div>
+          </div>
+          <p class="model-desc" id="upscaleModelDesc"></p>
+
+          <label style="margin-top:14px">Réglages performance (optionnel)</label>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <input type="text" id="upscaleTile" placeholder="Tuile (ex: 200, vide=auto)" />
+            <input type="text" id="upscaleThreads" placeholder="Threads (ex: 1:2:2)" />
+          </div>
+        </div>
+
+        <div class="engine-fields" id="anime4kFields">
+          <label>Chemin vers ac_cli.exe (Anime4KCPP)</label>
+          <input type="text" id="anime4kPath" placeholder="C:\tools\Anime4KCPP\ac_cli.exe" />
+          <span class="path-badge" id="anime4kBadge"></span>
+          <p class="link-line">Pas d'exe ? <a href="https://github.com/TianZerL/Anime4KCPP/releases" target="_blank" rel="noopener">Télécharger la dernière release Windows CLI</a></p>
+
+          <label style="margin-top:14px">Modèle</label>
+          <select id="anime4kModel"></select>
+          <p class="model-desc" id="anime4kModelDesc"></p>
+
+          <label style="margin-top:14px">Facteur d'agrandissement</label>
+          <div class="model-grid" id="anime4kFactorGrid"></div>
+
+          <label style="margin-top:14px">Processeur</label>
+          <div class="model-grid" id="anime4kProcessorGrid"></div>
+
+          <label style="margin-top:14px">Threads (optionnel)</label>
+          <input type="text" id="anime4kThreads" placeholder="0 = auto" />
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="toggle-row" id="interpToggleRow">
+        <label style="margin-bottom:0">Interpolation de frames (RIFE)</label>
+        <div class="switch" id="interpSwitch"></div>
+      </div>
+
+      <div class="interp-fields" id="interpFields">
+        <label>FPS cible</label>
+        <div class="fps-grid" id="fpsGrid"></div>
+        <label>Chemin vers rife-ncnn-vulkan.exe</label>
+        <input type="text" id="rifePath" placeholder="C:\tools\rife-ncnn-vulkan\rife-ncnn-vulkan.exe" />
+        <span class="path-badge" id="rifeBadge"></span>
+      </div>
+    </div>
+
+    <p class="pipeline-note">L'upscale se fait toujours avant l'interpolation : RIFE estime le mouvement plus précisément sur une image nette, et traite ainsi moins de frames au total.</p>
+  </div>
+
+  <div class="run-row">
+    <button class="run-btn" id="runBtn">Lancer</button>
+    <button class="cancel-btn" id="cancelBtn">Annuler</button>
+  </div>
+
+  <div class="console" id="console">
+    <div id="consoleLines"></div>
+    <div class="progress-group" id="progressGroup">
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-meta"><span id="progressStage">—</span><span id="progressPct">0%</span></div>
+      <div class="progress-meta" style="margin-top:6px">
+        <span>Écoulé: <span id="elapsedVal">00:00</span></span>
+        <span>ETA: <span id="etaVal">—</span></span>
+      </div>
+    </div>
+    <div class="done-banner" id="doneBanner"></div>
+  </div>
+
+  <footer>local — port 5000</footer>
+</div>
+
+<script>
+const qualities = ["144p","240p","360p","480p","720p","1080p","1440p","2160p","best"];
+const fpsOptions = [60, 90, 120, 144, 240, 280];
+
+let selectedQuality = "1080p";
+let selectedFps = 60;
+let interpOn = false;
+
+const qGrid = document.getElementById("qualityGrid");
+qualities.forEach(q => {
+  const btn = document.createElement("div");
+  btn.className = "q-btn" + (q === selectedQuality ? " active" : "");
+  btn.textContent = q === "best" ? "MAX" : q;
+  btn.onclick = () => {
+    selectedQuality = q;
+    [...qGrid.children].forEach(c => c.classList.remove("active"));
+    btn.classList.add("active");
+  };
+  qGrid.appendChild(btn);
+});
+
+const fpsGrid = document.getElementById("fpsGrid");
+fpsOptions.forEach(f => {
+  const btn = document.createElement("div");
+  btn.className = "q-btn" + (f === selectedFps ? " active" : "");
+  btn.textContent = f;
+  btn.onclick = () => {
+    selectedFps = f;
+    [...fpsGrid.children].forEach(c => c.classList.remove("active"));
+    btn.classList.add("active");
+  };
+  fpsGrid.appendChild(btn);
+});
+
+let sourceMode = "url";
+const tabUrl = document.getElementById("tabUrl");
+const tabLocal = document.getElementById("tabLocal");
+const urlField = document.getElementById("urlField");
+const localField = document.getElementById("localField");
+const qualityField = document.getElementById("qualityField");
+const poDownload = document.getElementById("poDownload");
+
+function setSourceMode(mode) {
+  sourceMode = mode;
+  tabUrl.classList.toggle("active", mode === "url");
+  tabLocal.classList.toggle("active", mode === "local");
+  urlField.style.display = mode === "url" ? "block" : "none";
+  localField.style.display = mode === "local" ? "block" : "none";
+  qualityField.style.display = mode === "url" ? "block" : "none";
+  poDownload.textContent = mode === "url" ? "1. Download" : "1. Import";
+}
+
+tabUrl.onclick = () => setSourceMode("url");
+tabLocal.onclick = () => setSourceMode("local");
+
+document.getElementById("localFile").addEventListener("blur", () =>
+  validatePathField("localFile", "localFileBadge")
+);
+const interpFields = document.getElementById("interpFields");
+const poInterp = document.getElementById("poInterp");
+document.getElementById("interpToggleRow").onclick = (e) => {
+  interpOn = !interpOn;
+  interpSwitch.classList.toggle("on", interpOn);
+  interpFields.classList.toggle("open", interpOn);
+  poInterp.classList.toggle("po-active", interpOn);
+};
+
+let upscaleOn = false;
+const upscaleSwitch = document.getElementById("upscaleSwitch");
+const upscaleFields = document.getElementById("upscaleFields");
+const poUpscale = document.getElementById("poUpscale");
+document.getElementById("upscaleToggleRow").onclick = (e) => {
+  upscaleOn = !upscaleOn;
+  upscaleSwitch.classList.toggle("on", upscaleOn);
+  upscaleFields.classList.toggle("open", upscaleOn);
+  poUpscale.classList.toggle("po-active", upscaleOn);
+};
+
+let upscaleEngine = "realesrgan";
+const tabRealesrgan = document.getElementById("tabRealesrgan");
+const tabAnime4k = document.getElementById("tabAnime4k");
+const realesrganFields = document.getElementById("realesrganFields");
+const anime4kFields = document.getElementById("anime4kFields");
+
+function setUpscaleEngine(engine) {
+  upscaleEngine = engine;
+  tabRealesrgan.classList.toggle("active", engine === "realesrgan");
+  tabAnime4k.classList.toggle("active", engine === "anime4k");
+  realesrganFields.classList.toggle("active", engine === "realesrgan");
+  anime4kFields.classList.toggle("active", engine === "anime4k");
+  saveSettings();
+}
+
+tabRealesrgan.onclick = () => setUpscaleEngine("realesrgan");
+tabAnime4k.onclick = () => setUpscaleEngine("anime4k");
+
+// --- Anime4K : facteur et processeur (chips) ---
+const anime4kFactors = [1.5, 2, 3, 4];
+const anime4kProcessors = [
+  { value: "auto", label: "Auto" },
+  { value: "cpu", label: "CPU" },
+  { value: "opencl", label: "OpenCL (GPU)" },
+  { value: "cuda", label: "CUDA (GPU)" },
+];
+
+let selectedAnime4kFactor = 2;
+let selectedAnime4kProcessor = "auto";
+
+const anime4kFactorGrid = document.getElementById("anime4kFactorGrid");
+anime4kFactors.forEach(f => {
+  const chip = document.createElement("div");
+  chip.className = "model-chip" + (f === selectedAnime4kFactor ? " active" : "");
+  chip.textContent = "x" + f;
+  chip.onclick = () => {
+    selectedAnime4kFactor = f;
+    [...anime4kFactorGrid.children].forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    saveSettings();
+  };
+  anime4kFactorGrid.appendChild(chip);
+});
+
+const anime4kProcessorGrid = document.getElementById("anime4kProcessorGrid");
+anime4kProcessors.forEach(p => {
+  const chip = document.createElement("div");
+  chip.className = "model-chip" + (p.value === selectedAnime4kProcessor ? " active" : "");
+  chip.textContent = p.label;
+  chip.onclick = () => {
+    selectedAnime4kProcessor = p.value;
+    [...anime4kProcessorGrid.children].forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    saveSettings();
+  };
+  anime4kProcessorGrid.appendChild(chip);
+});
+
+// --- Anime4K : liste des modèles (groupée), chargée une fois depuis le backend ---
+let anime4kModelsData = [];
+async function loadAnime4kModels() {
+  const select = document.getElementById("anime4kModel");
+  try {
+    const res = await fetch("/api/anime4k_models");
+    const d = await res.json();
+    anime4kModelsData = d.models || [];
+    select.innerHTML = "";
+    let currentGroup = null;
+    let groupEl = null;
+    anime4kModelsData.forEach(m => {
+      if (m.group !== currentGroup) {
+        currentGroup = m.group;
+        groupEl = document.createElement("optgroup");
+        groupEl.label = m.group;
+        select.appendChild(groupEl);
+      }
+      const opt = document.createElement("option");
+      opt.value = m.name;
+      opt.textContent = m.name;
+      groupEl.appendChild(opt);
+    });
+
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    const savedModel = saved.anime4kModel;
+    if (savedModel && anime4kModelsData.some(m => m.name === savedModel)) {
+      select.value = savedModel;
+    }
+    updateAnime4kModelDesc();
+  } catch (e) { /* silencieux */ }
+}
+
+function updateAnime4kModelDesc() {
+  const select = document.getElementById("anime4kModel");
+  const descEl = document.getElementById("anime4kModelDesc");
+  const found = anime4kModelsData.find(m => m.name === select.value);
+  descEl.textContent = found ? found.desc : "";
+}
+
+document.getElementById("anime4kModel").addEventListener("change", () => {
+  updateAnime4kModelDesc();
+  saveSettings();
+});
+loadAnime4kModels();
+
+fetch("/api/check").then(r => r.json()).then(d => {
+  document.getElementById("dotFfmpeg").classList.add(d.ffmpeg ? "ok" : "bad");
+  document.getElementById("dotFfprobe").classList.add(d.ffprobe ? "ok" : "bad");
+});
+
+// --- Moniteur de ressources (poll toutes les 1.5s) ---
+async function pollSystem() {
+  try {
+    const res = await fetch("/api/system");
+    const d = await res.json();
+
+    document.getElementById("cpuVal").textContent = d.cpu_percent.toFixed(0) + "%";
+    document.getElementById("cpuFill").style.width = d.cpu_percent + "%";
+
+    document.getElementById("ramVal").textContent = `${d.ram_percent.toFixed(0)}% (${d.ram_used_gb}/${d.ram_total_gb} Go)`;
+    document.getElementById("ramFill").style.width = d.ram_percent + "%";
+
+    if (d.gpu) {
+      document.getElementById("gpuRow").style.display = "grid";
+      document.getElementById("gpuName").textContent = d.gpu.name;
+      document.getElementById("gpuVal").textContent = `${d.gpu.utilization.toFixed(0)}% · ${d.gpu.temperature.toFixed(0)}°C`;
+      document.getElementById("gpuFill").style.width = d.gpu.utilization + "%";
+
+      const vramPct = (d.gpu.mem_used_mb / d.gpu.mem_total_mb) * 100;
+      document.getElementById("vramVal").textContent = `${(d.gpu.mem_used_mb/1024).toFixed(1)}/${(d.gpu.mem_total_mb/1024).toFixed(1)} Go`;
+      document.getElementById("vramFill").style.width = vramPct + "%";
+    }
+  } catch (e) { /* silencieux */ }
+}
+pollSystem();
+setInterval(pollSystem, 1500);
+
+// --- Persistance des champs (localStorage) ---
+const PERSIST_FIELDS = ["outDir", "rifePath", "upscalePath", "localFile", "anime4kPath",
+                         "upscaleTile", "upscaleThreads", "anime4kThreads"];
+const STORAGE_KEY = "ytpipe_settings_v1";
+let selectedUpscaleModel = "";
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    PERSIST_FIELDS.forEach(id => {
+      if (saved[id]) document.getElementById(id).value = saved[id];
+    });
+    if (saved.quality && qualities.includes(saved.quality)) {
+      selectedQuality = saved.quality;
+      [...qGrid.children].forEach(c => c.classList.remove("active"));
+      qGrid.children[qualities.indexOf(saved.quality)].classList.add("active");
+    }
+    if (saved.fps && fpsOptions.includes(saved.fps)) {
+      selectedFps = saved.fps;
+      [...fpsGrid.children].forEach(c => c.classList.remove("active"));
+      fpsGrid.children[fpsOptions.indexOf(saved.fps)].classList.add("active");
+    }
+    if (saved.upscaleEngine) setUpscaleEngine(saved.upscaleEngine);
+    if (saved.anime4kFactor && anime4kFactors.includes(saved.anime4kFactor)) {
+      selectedAnime4kFactor = saved.anime4kFactor;
+      [...anime4kFactorGrid.children].forEach(c => c.classList.remove("active"));
+      anime4kFactorGrid.children[anime4kFactors.indexOf(saved.anime4kFactor)].classList.add("active");
+    }
+    if (saved.anime4kProcessor) {
+      selectedAnime4kProcessor = saved.anime4kProcessor;
+      const idx = anime4kProcessors.findIndex(p => p.value === saved.anime4kProcessor);
+      if (idx >= 0) {
+        [...anime4kProcessorGrid.children].forEach(c => c.classList.remove("active"));
+        anime4kProcessorGrid.children[idx].classList.add("active");
+      }
+    }
+    if (saved.upscaleModel) selectedUpscaleModel = saved.upscaleModel;
+  } catch (e) { /* ignore */ }
+}
+
+function saveSettings() {
+  const data = {
+    quality: selectedQuality, fps: selectedFps,
+    upscaleEngine, upscaleModel: selectedUpscaleModel,
+    anime4kFactor: selectedAnime4kFactor, anime4kProcessor: selectedAnime4kProcessor,
+    anime4kModel: document.getElementById("anime4kModel") ? document.getElementById("anime4kModel").value : "",
+  };
+  PERSIST_FIELDS.forEach(id => data[id] = document.getElementById(id).value);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+PERSIST_FIELDS.forEach(id => {
+  document.getElementById(id).addEventListener("input", saveSettings);
+});
+loadSettings();
+
+// --- Vérification en direct des chemins exe (badge check/croix) ---
+async function validatePathField(inputId, badgeId) {
+  const input = document.getElementById(inputId);
+  const badge = document.getElementById(badgeId);
+  const val = input.value.trim();
+  if (!val) { badge.textContent = ""; return; }
+  try {
+    const res = await fetch("/api/validate_path", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ path: val })
+    });
+    const d = await res.json();
+    badge.textContent = d.is_file ? "trouvé" : "introuvable : " + d.resolved;
+    badge.className = "path-badge " + (d.is_file ? "ok" : "bad");
+  } catch (e) {
+    badge.textContent = "";
+  }
+}
+
+document.getElementById("rifePath").addEventListener("blur", () => validatePathField("rifePath", "rifeBadge"));
+document.getElementById("upscalePath").addEventListener("blur", async () => {
+  await validatePathField("upscalePath", "upscaleBadge");
+  loadModels();
+});
+document.getElementById("anime4kPath").addEventListener("blur", () =>
+  validatePathField("anime4kPath", "anime4kBadge")
+);
+
+// Descriptions connues des modèles Real-ESRGAN (le nom exact peut varier selon le zip
+// téléchargé — repli sur un texte générique si le modèle scanné n'est pas reconnu).
+const REALESRGAN_MODEL_DESCRIPTIONS = {
+  "realesrgan-x4plus": "Généraliste, x4 — photos et vidéos réelles, fort piqué.",
+  "realesrgan-x4plus-anime": "Spécialisé anime / illustrations, x4 — traits nets, aplats propres.",
+  "realesrnet-x4plus": "Variante douce de x4plus, x4 — moins de sur-netteté, plus fidèle à la source, moins d'artefacts.",
+  "realesr-animevideov3-x2": "Anime vidéo, x2 — rapide, pensé pour la vidéo (pas l'image fixe).",
+  "realesr-animevideov3-x3": "Anime vidéo, x3 — rapide, pensé pour la vidéo (pas l'image fixe).",
+  "realesr-animevideov3-x4": "Anime vidéo, x4 — rapide, pensé pour la vidéo (pas l'image fixe).",
+};
+
+function describeRealesrganModel(name) {
+  if (REALESRGAN_MODEL_DESCRIPTIONS[name]) return REALESRGAN_MODEL_DESCRIPTIONS[name];
+  if (name.includes("anime")) return "Modèle orienté anime / illustrations (détails non documentés pour ce nom précis).";
+  return "Modèle généraliste (détails non documentés pour ce nom précis).";
+}
+
+function updateUpscaleModelDesc() {
+  document.getElementById("upscaleModelDesc").textContent =
+    selectedUpscaleModel ? describeRealesrganModel(selectedUpscaleModel) : "";
+}
+
+function renderModelChips(models, preferredDefault) {
+  const grid = document.getElementById("upscaleModelGrid");
+  grid.innerHTML = "";
+  if (!models || models.length === 0) return;
+
+  // Préférence : valeur sauvegardée > preferredDefault > premier de la liste
+  let chosen = "";
+  if (selectedUpscaleModel && models.includes(selectedUpscaleModel)) chosen = selectedUpscaleModel;
+  else if (preferredDefault && models.includes(preferredDefault)) chosen = preferredDefault;
+  else chosen = models[0];
+
+  models.forEach(m => {
+    const chip = document.createElement("div");
+    chip.className = "model-chip" + (m === chosen ? " active" : "");
+    chip.textContent = m;
+    chip.title = describeRealesrganModel(m);
+    chip.onclick = () => {
+      selectedUpscaleModel = m;
+      [...grid.children].forEach(c => c.classList.remove("active"));
+      chip.classList.add("active");
+      updateUpscaleModelDesc();
+      saveSettings();
+    };
+    grid.appendChild(chip);
+  });
+  selectedUpscaleModel = chosen;
+  updateUpscaleModelDesc();
+  saveSettings();
+}
+
+async function loadModels() {
+  const exePath = document.getElementById("upscalePath").value.trim();
+  const grid = document.getElementById("upscaleModelGrid");
+  if (!exePath) return;
+
+  grid.innerHTML = `<div class="model-chip empty">Chargement...</div>`;
+  try {
+    const res = await fetch("/api/list_models", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ exe_path: exePath })
+    });
+    const d = await res.json();
+    if (!d.models || d.models.length === 0) {
+      grid.innerHTML = `<div class="model-chip empty">${d.error || "Aucun modèle trouvé"}</div>`;
+      return;
+    }
+    // realesrnet-x4plus apparaît automatiquement ici s'il est présent dans le dossier models/
+    renderModelChips(d.models, "realesrgan-x4plus");
+  } catch (e) {
+    grid.innerHTML = `<div class="model-chip empty">Erreur de chargement</div>`;
+  }
+}
+
+// Recharge la liste si un chemin était déjà sauvegardé au démarrage
+if (document.getElementById("upscalePath").value.trim()) {
+  loadModels();
+}
+
+const consoleEl = document.getElementById("console");
+const consoleLines = document.getElementById("consoleLines");
+const progressFill = document.getElementById("progressFill");
+const progressStage = document.getElementById("progressStage");
+const progressPct = document.getElementById("progressPct");
+const progressGroup = document.getElementById("progressGroup");
+const doneBanner = document.getElementById("doneBanner");
+const runBtn = document.getElementById("runBtn");
+const cancelBtn = document.getElementById("cancelBtn");
+let currentJobId = null;
+
+function log(text, cls) {
+  const line = document.createElement("div");
+  line.className = "console-line" + (cls ? " " + cls : "");
+  const time = new Date().toLocaleTimeString("fr-FR", {hour12:false});
+  const safeText = String(text).replace(/</g, "&lt;").replace(/\n/g, "<br>");
+  line.innerHTML = `<span class="t">${time}</span><span>${safeText}</span>`;
+  consoleLines.appendChild(line);
+  consoleLines.scrollTop = consoleLines.scrollHeight;
+}
+
+runBtn.onclick = async () => {
+  const url = document.getElementById("url").value.trim();
+  const localFile = document.getElementById("localFile").value.trim();
+  const outDir = document.getElementById("outDir").value.trim();
+  const rifePath = document.getElementById("rifePath").value.trim();
+  const upscalePath = document.getElementById("upscalePath").value.trim();
+  const upscaleTile = document.getElementById("upscaleTile").value.trim();
+  const upscaleThreads = document.getElementById("upscaleThreads").value.trim();
+  const anime4kPath = document.getElementById("anime4kPath").value.trim();
+  const anime4kModel = document.getElementById("anime4kModel").value.trim();
+  const anime4kThreads = document.getElementById("anime4kThreads").value.trim();
+
+  if (sourceMode === "url" && !url) {
+    log("URL manquante", "err"); consoleEl.classList.add("visible"); return;
+  }
+  if (sourceMode === "local" && !localFile) {
+    log("Chemin du fichier vidéo manquant", "err"); consoleEl.classList.add("visible"); return;
+  }
+  if (!outDir) { log("Dossier de sortie manquant", "err"); consoleEl.classList.add("visible"); return; }
+  if (upscaleOn && upscaleEngine === "realesrgan" && !selectedUpscaleModel) {
+    log("Choisis un modèle Real-ESRGAN", "err"); consoleEl.classList.add("visible"); return;
+  }
+  if (upscaleOn && upscaleEngine === "anime4k" && !anime4kModel) {
+    log("Choisis un modèle Anime4K", "err"); consoleEl.classList.add("visible"); return;
+  }
+
+  consoleEl.classList.add("visible");
+  consoleLines.innerHTML = "";
+  progressGroup.style.display = "";
+  doneBanner.classList.remove("visible");
+  progressFill.style.width = "0%";
+  progressPct.textContent = "0%";
+  progressStage.textContent = "démarrage";
+  progressStage.classList.add("stage-shine");
+  runBtn.disabled = true;
+  runBtn.textContent = "En cours...";
+  cancelBtn.classList.add("visible");
+
+  // --- Timer global (temps écoulé) + ETA par étape ---
+  const jobStartTime = Date.now();
+  let stageStartTime = Date.now();
+  let currentStage = null;
+  const elapsedVal = document.getElementById("elapsedVal");
+  const etaVal = document.getElementById("etaVal");
+
+  function fmtDuration(sec) {
+    if (!isFinite(sec) || sec < 0) return "—";
+    sec = Math.round(sec);
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const pad = n => String(n).padStart(2, "0");
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  }
+
+  const elapsedTimer = setInterval(() => {
+    elapsedVal.textContent = fmtDuration((Date.now() - jobStartTime) / 1000);
+  }, 1000);
+
+  log("Envoi de la requête...");
+
+  const res = await fetch("/api/start", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      source_mode: sourceMode, url, local_file: localFile,
+      quality: selectedQuality, out_dir: outDir,
+      upscale: upscaleOn, upscale_engine: upscaleEngine,
+      upscale_path: upscalePath, upscale_model: selectedUpscaleModel,
+      tile: upscaleTile, threads: upscaleThreads,
+      anime4k_path: anime4kPath, anime4k_model: anime4kModel,
+      anime4k_factor: selectedAnime4kFactor, anime4k_processor: selectedAnime4kProcessor,
+      anime4k_threads: anime4kThreads,
+      interpolate: interpOn, fps_target: selectedFps, rife_path: rifePath
+    })
+  });
+  const data = await res.json();
+
+  if (data.error) {
+    log(data.error, "err");
+    runBtn.disabled = false;
+    runBtn.textContent = "Lancer";
+    cancelBtn.classList.remove("visible");
+    return;
+  }
+
+  currentJobId = data.job_id;
+  const es = new EventSource("/api/stream/" + data.job_id);
+
+  es.addEventListener("status", (e) => {
+    log(JSON.parse(e.data));
+  });
+
+  let lastLoggedStageComplete = null;
+  es.addEventListener("progress", (e) => {
+    const d = JSON.parse(e.data);
+    progressStage.textContent = d.stage;
+    const pct = Math.max(0, Math.min(100, d.percent));
+    progressPct.textContent = Math.round(pct) + "%";
+    progressFill.style.width = pct + "%";
+
+    if (d.stage !== currentStage) {
+      currentStage = d.stage;
+      stageStartTime = Date.now();
+    }
+    const elapsedInStage = (Date.now() - stageStartTime) / 1000;
+    if (pct > 1) {
+      const etaSeconds = (elapsedInStage / pct) * (100 - pct);
+      etaVal.textContent = fmtDuration(etaSeconds);
+    } else {
+      etaVal.textContent = "—";
+    }
+
+    if (pct >= 100 && lastLoggedStageComplete !== d.stage) {
+      lastLoggedStageComplete = d.stage;
+      log(`Étape "${d.stage}" terminée`, "ok");
+    }
+  });
+
+  es.addEventListener("done", (e) => {
+    const d = JSON.parse(e.data);
+    const totalElapsed = fmtDuration((Date.now() - jobStartTime) / 1000);
+    log("Terminé — " + d.file, "ok");
+    clearInterval(elapsedTimer);
+    progressStage.classList.remove("stage-shine");
+    progressGroup.style.display = "none";
+    doneBanner.textContent = `✓ Terminé en ${totalElapsed}`;
+    doneBanner.classList.add("visible");
+    runBtn.disabled = false;
+    runBtn.textContent = "Lancer";
+    cancelBtn.classList.remove("visible");
+    currentJobId = null;
+    es.close();
+  });
+
+  es.addEventListener("error", (e) => {
+    const msg = e.data ? JSON.parse(e.data) : "Erreur de connexion";
+    log(msg, "err");
+    clearInterval(elapsedTimer);
+    progressStage.classList.remove("stage-shine");
+    runBtn.disabled = false;
+    runBtn.textContent = "Lancer";
+    cancelBtn.classList.remove("visible");
+    currentJobId = null;
+    es.close();
+  });
+
+  es.addEventListener("cancelled", (e) => {
+    const msg = e.data ? JSON.parse(e.data) : "Annulé";
+    log(msg, "cancel");
+    clearInterval(elapsedTimer);
+    progressStage.classList.remove("stage-shine");
+    runBtn.disabled = false;
+    runBtn.textContent = "Lancer";
+    cancelBtn.classList.remove("visible");
+    currentJobId = null;
+    es.close();
+  });
+};
+
+cancelBtn.onclick = async () => {
+  if (!currentJobId) return;
+  cancelBtn.disabled = true;
+  cancelBtn.textContent = "Annulation...";
+  try {
+    await fetch("/api/cancel/" + currentJobId, { method: "POST" });
+    log("Demande d'annulation envoyée...");
+  } catch (e) { /* silencieux */ }
+  cancelBtn.disabled = false;
+  cancelBtn.textContent = "Annuler";
+};
+</script>
+</body>
+</html>
